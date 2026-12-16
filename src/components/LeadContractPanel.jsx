@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../api/client.js';
+import CustomerAgreementForm, { AgreementDocumentActions } from './CustomerAgreementForm.jsx';
 
 /**
  * Contract sign-off: document library + customer agreements when converted.
@@ -11,16 +12,7 @@ export default function LeadContractPanel({ lead, customerId }) {
   const [customerProducts, setCustomerProducts] = useState([]);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
-    api.get('/documents/templates', { params: { library: 'sales' } })
-      .then((res) => {
-        const rows = res.data?.data ?? res.data;
-        setTemplates(Array.isArray(rows) ? rows : []);
-      })
-      .catch(() => setTemplates([]));
-  }, []);
-
-  useEffect(() => {
+  const loadCustomer = useCallback(() => {
     if (!customerId) {
       setAgreements([]);
       setCustomerProducts([]);
@@ -34,7 +26,20 @@ export default function LeadContractPanel({ lead, customerId }) {
       .catch((err) => setError(err.response?.data?.message || 'Could not load customer contract data.'));
   }, [customerId]);
 
-  const download = async (id, name) => {
+  useEffect(() => {
+    api.get('/documents/templates', { params: { library: 'sales' } })
+      .then((res) => {
+        const rows = res.data?.data ?? res.data;
+        setTemplates(Array.isArray(rows) ? rows : []);
+      })
+      .catch(() => setTemplates([]));
+  }, []);
+
+  useEffect(() => {
+    loadCustomer();
+  }, [loadCustomer]);
+
+  const downloadTemplate = async (id, name) => {
     try {
       const res = await api.get(`/documents/templates/${id}/download`, { responseType: 'blob' });
       const url = URL.createObjectURL(res.data);
@@ -54,7 +59,8 @@ export default function LeadContractPanel({ lead, customerId }) {
     <div>
       {!converted && (
         <p className="kpi-sub">
-          After conversion, record NDA/MoU/contract sign-off on the customer record. You can preview sales documents below.
+          One lead record moves from Qualified → Convert (same lead ID). After conversion, upload signed NDA/MoU/contracts here.
+          Templates are available to download below.
         </p>
       )}
       {converted && (
@@ -66,13 +72,13 @@ export default function LeadContractPanel({ lead, customerId }) {
 
       <h4>Sales document library</h4>
       <table>
-        <thead><tr><th>Name</th><th>Updated</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Category</th><th></th></tr></thead>
         <tbody>
           {templates.map((t) => (
             <tr key={t.id}>
               <td>{t.title || t.name}</td>
               <td className="kpi-sub">{t.category || '—'}</td>
-              <td><button type="button" className="small" onClick={() => download(t.id, t.title)}>Download</button></td>
+              <td><button type="button" className="small" onClick={() => downloadTemplate(t.id, t.title)}>Download template</button></td>
             </tr>
           ))}
           {!templates.length && <tr><td colSpan={3} className="kpi-sub">No sales templates available for your role.</td></tr>}
@@ -103,20 +109,24 @@ export default function LeadContractPanel({ lead, customerId }) {
 
       {converted && (
         <>
-          <h4 style={{ marginTop: 16 }}>Agreements on customer</h4>
+          <h4 style={{ marginTop: 16 }}>Executed agreements on customer</h4>
           <table>
-            <thead><tr><th>Type</th><th>Title</th><th>Status</th></tr></thead>
+            <thead><tr><th>Type</th><th>Title</th><th>Status</th><th>File</th></tr></thead>
             <tbody>
               {agreements.map((a) => (
                 <tr key={a.id}>
                   <td>{String(a.type || '').toUpperCase()}</td>
                   <td>{a.title}</td>
                   <td><span className={`badge ${a.status === 'signed' ? 'approved' : 'pending'}`}>{a.status}</span></td>
+                  <td>
+                    <AgreementDocumentActions agreement={a} onError={setError} />
+                  </td>
                 </tr>
               ))}
-              {!agreements.length && <tr><td colSpan={3} className="kpi-sub">No agreements yet — add on customer page.</td></tr>}
+              {!agreements.length && <tr><td colSpan={4} className="kpi-sub">No signed uploads yet.</td></tr>}
             </tbody>
           </table>
+          <CustomerAgreementForm customerId={customerId} onSaved={loadCustomer} compact />
         </>
       )}
       {error && <p className="error-text">{error}</p>}

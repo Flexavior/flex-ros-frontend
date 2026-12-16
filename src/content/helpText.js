@@ -18,7 +18,7 @@ export const help = {
   leadSource:
     'Lead source is the marketing/sales channel (Referrals, Website, Events). Removing an option in Settings does not erase stored values on existing leads; update the lead or restore the option if you see a legacy hint.',
   ssoProvisioning:
-    'Microsoft SSO creates users with the Staff role until Senior Management assigns Sales, Marketing, or Customer Service.',
+    'Who may use this screen: Admin, CEO, and Senior Management (continuity actors). They assign Microsoft SSO and Staff users to operational CRM roles and teams (e.g. Sales, Marketing, Customer Service). What this screen does not do: it does not grant System Admin privileges—Settings and the Admin Console stay separate. Users who already have the Admin or CEO role cannot be changed here by non-Admin continuity actors (the API enforces this too). Source of truth: MSS-HRM employee onboarding will eventually drive CRM access level (none, limited, or full); treat this queue as interim / exception handling until then. Customers: create only by converting a Lead (Leads → open lead → Convert)—never via an Add Customer action on this page.',
   reverbInbox:
     'Inbox lists omnichannel threads (ConvyMes / Outlook mirror), not every Mail.Read folder. Lead email uses Microsoft 365 send from the lead page. Reverb refreshes inbox when webhooks arrive.',
   adminConsole:

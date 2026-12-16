@@ -38,6 +38,19 @@ export function canUseSalesCrmModules(user) {
   return user?.role?.code && SALES_CRM_ROLES.includes(user.role.code);
 }
 
+/** Steward reopen: inactive/converted customer back to lead pipeline (CR161226). */
+export const LEAD_REOPEN_STEWARD_ROLES = [
+  'senior_staff',
+  'supervisor',
+  'senior_management',
+  'ceo',
+  'admin',
+];
+
+export function canReopenLeadSteward(user) {
+  return user?.role?.code && LEAD_REOPEN_STEWARD_ROLES.includes(user.role.code);
+}
+
 export function defaultHomeFor(user) {
   return isAdminUser(user) ? '/admin' : '/';
 }

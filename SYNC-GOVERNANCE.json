@@ -5,13 +5,10 @@
                 "TIK211026-026-fe-dynamic-dashboard",
                 "TIK211026-027-workspace-dynamic-dashboard-release"
             ],
-    "synced_at_utc":  "2026-10-21T14:52:32.1065439Z",
+    "synced_at_utc":  "2026-12-16T01:57:06.5227379Z",
     "sync_mode":  "incremental",
     "source_root":  "C:\\laragon\\www\\mss-crm",
-    "mirrors":  [
-                    "P:\\ghUpload\\flex-ros-backend",
-                    "P:\\ghUpload\\flex-ros-frontend"
-                ],
-    "release_note":  "Persona-aware actionable dashboard, live comparisons, rep aggregates, conversion and revenue (auto from INDEX 2026-10-21)",
-    "last_trigger_destination":  "P:\\ghUpload\\flex-ros-frontend"
+    "release_note":  "Persona-aware actionable dashboard, live comparisons, rep aggregates, conversion and revenue (auto from INDEX 2026-12-16)",
+    "mirror_destination":  "P:\\ghUpload\\flex-ros-frontend",
+    "stamp_source":  "C:\\laragon\\www\\mss-crm\\governance\\tickets\\sync-governance-stamp.json"
 }

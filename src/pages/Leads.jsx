@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../api/client.js';
 import HelpIcon from '../components/HelpIcon.jsx';
 import LeadJourneyGuide from '../components/LeadJourneyGuide.jsx';
@@ -19,8 +19,33 @@ function formatLeadCustomValue(lead, field) {
   return String(raw);
 }
 
+function stripEmptyFields(payload) {
+  const out = { ...payload };
+  Object.keys(out).forEach((key) => {
+    if (key === 'custom_fields') return;
+    const v = out[key];
+    if (v === '' || v === null || v === undefined) {
+      delete out[key];
+    }
+  });
+  if (out.custom_fields && Object.keys(out.custom_fields).length === 0) {
+    delete out.custom_fields;
+  }
+  return out;
+}
+
+function formatLeadSaveError(err) {
+  const data = err.response?.data;
+  if (data?.errors && typeof data.errors === 'object') {
+    const first = Object.values(data.errors).flat().find(Boolean);
+    if (first) return String(first);
+  }
+  return data?.message || 'Could not save lead.';
+}
+
 export default function Leads() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [leads, setLeads] = useState([]);
   const [showForm, setShowForm] = useState(false);
@@ -52,6 +77,7 @@ export default function Leads() {
   const [search, setSearch] = useState('');
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState(null);
+  const [saving, setSaving] = useState(false);
   const stageQuery = searchParams.get('stage') || '';
 
   useEffect(() => {
@@ -119,29 +145,22 @@ export default function Leads() {
 
   const submit = async (e) => {
     e.preventDefault();
+    if (saving) return;
     setError(null);
+    setSaving(true);
     try {
-      await api.post('/leads', form);
-      setForm({
-        name: '',
-        company: '',
-        email: '',
-        phone: '',
-        lead_source: schema.picklists?.lead_source?.[0] || '',
-        current_stage: schema.picklists?.current_stage?.[0] || '',
-        organization_type: '',
-        customer_segment: '',
-        industry: '',
-        geo_location: '',
-        interest_level: '',
-        buying_timeline: '',
-        notes: '',
-        custom_fields: {},
-      });
+      const res = await api.post('/leads', stripEmptyFields(form));
+      const leadId = res.data?.id;
       setShowForm(false);
+      if (leadId) {
+        navigate(`/leads/${leadId}`, { replace: true });
+        return;
+      }
       load();
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not save lead.');
+      setError(formatLeadSaveError(err));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -301,7 +320,7 @@ export default function Leads() {
               ))}
             </div>
           )}
-          <button type="submit">Save Lead</button>
+          <button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save Lead'}</button>
         </form>
       )}
 

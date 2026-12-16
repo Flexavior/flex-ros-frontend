@@ -5,6 +5,7 @@ import MicrosoftEmailPanel from '../components/MicrosoftEmailPanel.jsx';
 import PicklistSelect from '../components/PicklistSelect.jsx';
 import { useMicrosoftOAuthReturn } from '../hooks/useMicrosoftOAuthReturn.js';
 import { normalizeCustomerStatus } from '../utils/customerStatus.js';
+import CustomerAgreementForm, { AgreementDocumentActions } from '../components/CustomerAgreementForm.jsx';
 
 export default function CustomerDetail() {
   const { id } = useParams();
@@ -224,7 +225,7 @@ export default function CustomerDetail() {
         <div className="card">
           <h3>Agreements (NDA / MoU / Contract)</h3>
           <table>
-            <thead><tr><th>Type</th><th>Title</th><th>Status</th><th>Signed</th><th></th></tr></thead>
+            <thead><tr><th>Type</th><th>Title</th><th>Status</th><th>Signed</th><th>File</th><th></th></tr></thead>
             <tbody>
               {(customer.agreements || []).map((a) => (
                 <tr key={a.id}>
@@ -232,24 +233,29 @@ export default function CustomerDetail() {
                   <td>{a.title}</td>
                   <td><span className={`badge ${a.status === 'signed' ? 'approved' : 'pending'}`}>{a.status}</span></td>
                   <td>{a.signed_at ? new Date(a.signed_at).toLocaleDateString() : '—'}</td>
-                  <td>{a.status !== 'signed' && <button className="small" onClick={() => signAgreement(a)}>Sign off</button>}</td>
+                  <td><AgreementDocumentActions agreement={a} onError={setError} /></td>
+                  <td>{a.status !== 'signed' && !a.storage_path && (
+                    <button type="button" className="small" onClick={() => signAgreement(a)}>Approver sign-off</button>
+                  )}</td>
                 </tr>
               ))}
-              {!(customer.agreements || []).length && <tr><td colSpan={5} className="kpi-sub">None recorded.</td></tr>}
+              {!(customer.agreements || []).length && <tr><td colSpan={6} className="kpi-sub">None recorded.</td></tr>}
             </tbody>
           </table>
+          <CustomerAgreementForm customerId={customer.id} onSaved={load} />
           <form onSubmit={addAgreement} style={{ marginTop: 12 }}>
+            <p className="kpi-sub">Or record a draft agreement without a file (approver sign-off later).</p>
             <div className="grid cols-3">
               <div className="form-row"><label>Type</label>
                 <select value={agreement.type} onChange={(e) => setAgreement({ ...agreement, type: e.target.value })}>
-                  <option value="nda">NDA</option><option value="mou">MoU</option><option value="contract">Contract</option>
+                  <option value="nda">NDA</option><option value="mou">MoU</option><option value="contract">Contract</option><option value="renewal">Renewal</option>
                 </select></div>
               <div className="form-row"><label>Title *</label>
                 <input value={agreement.title} onChange={(e) => setAgreement({ ...agreement, title: e.target.value })} required /></div>
               <div className="form-row"><label>Signatory</label>
                 <input value={agreement.signatory_name} onChange={(e) => setAgreement({ ...agreement, signatory_name: e.target.value })} /></div>
             </div>
-            <button type="submit" className="small">Record Agreement</button>
+            <button type="submit" className="small">Record draft</button>
           </form>
         </div>
 

@@ -13,6 +13,8 @@ import ActionToast from '../components/ActionToast.jsx';
 import LeadDetailActionRail from '../components/LeadDetailActionRail.jsx';
 import LeadEmailModal from '../components/LeadEmailModal.jsx';
 import { useActionFeedback } from '../hooks/useActionFeedback.js';
+import { useAuth } from '../context/AuthContext.jsx';
+import { canReopenLeadSteward } from '../auth/crmAccess.js';
 
 function resolveLeadEmail(lead, contacts) {
   if (lead?.email?.trim()) return lead.email.trim();
@@ -42,6 +44,7 @@ function LegacyFieldHint({ warnings, field }) {
 export default function LeadDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [lead, setLead] = useState(null);
   const [schema, setSchema] = useState({ picklists: {}, custom_fields: { lead: [], engagement: [] } });
   const [error, setError] = useState(null);
@@ -62,6 +65,9 @@ export default function LeadDetail() {
   const [convertAgreedPrices, setConvertAgreedPrices] = useState({});
   const [convertAgreedUnits, setConvertAgreedUnits] = useState({});
   const [convertClientId, setConvertClientId] = useState('');
+  const [reopenReason, setReopenReason] = useState('');
+  const [reopenStage, setReopenStage] = useState('Contacted');
+  const [reopenSoftDelete, setReopenSoftDelete] = useState(false);
   const [products, setProducts] = useState([]);
   const [contacts, setContacts] = useState([]);
   const [openSections, setOpenSections] = useState(() =>
@@ -216,6 +222,21 @@ export default function LeadDetail() {
     );
   };
 
+  const reopenToPipeline = () => runAction(async () => {
+    const res = await api.post(`/leads/${id}/reopen`, {
+      reason: reopenReason.trim(),
+      current_stage: reopenStage,
+      soft_delete_customer: reopenSoftDelete,
+    });
+    setReopenReason('');
+    setReopenSoftDelete(false);
+    load();
+    return res;
+  }, {
+    successMessage: 'Lead returned to pipeline. Customer record retained unless removed as import-only.',
+    errorMessage: 'Could not reopen lead.',
+  });
+
   const convert = () => runAction(async () => {
     const payload = { product_service_ids: convertProducts.map(Number) };
     const agreed_prices = {};
@@ -285,6 +306,9 @@ export default function LeadDetail() {
   };
 
   const canConvert = !!lead.convert_eligible;
+  const showReopenSteward = (lead.can_reopen_steward || (canReopenLeadSteward(user) && (lead.status === 'converted' || lead.customer_id || lead.reopen_linked_customer)))
+    && lead.status !== 'lost';
+  const reopenStages = (schema.picklists?.current_stage || []).filter((s) => s !== 'Won');
   const convertBlockedHint = `Conversion unlocks at Qualified stage or later. Current stage: ${lead.current_stage || 'Unknown'}.`;
   const legacyWarnings = lead.legacy_picklist_warnings || [];
   const sendEmailTo = resolveLeadEmail(lead, contacts);
@@ -350,9 +374,15 @@ export default function LeadDetail() {
           <p><span className="badge pending">{lead.current_stage || lead.status}</span></p>
           <div className="form-row form-row-inline">
             <label>Move to</label>
-            <select className="form-control-inline" value="" onChange={(e) => e.target.value && changeStatus(e.target.value)}>
-              <option value="">Select stage…</option>
-              {(schema.picklists?.current_stage || []).map((s) => <option key={s} value={s}>{s}</option>)}
+            <select
+              className="form-control-inline"
+              value={lead.current_stage || ''}
+              onChange={(e) => e.target.value && changeStatus(e.target.value)}
+            >
+              <option value="" disabled>Select stage…</option>
+              {(schema.picklists?.current_stage || [])
+                .filter((s) => s !== 'Won' || lead.status === 'converted')
+                .map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           </div>
           <p className="kpi-sub">Last status change: {lead.status_updated_at ? new Date(lead.status_updated_at).toLocaleString() : '—'}</p>
@@ -602,9 +632,40 @@ export default function LeadDetail() {
           open={sectionOpen('lead-section-convert')}
           onOpenChange={setSectionOpen('lead-section-convert')}
         >
-          {lead.status === 'converted' ? (
+          {showReopenSteward && (
+            <div className="card" style={{ marginBottom: 16, borderColor: 'var(--brand-blue, #1e4a8a)' }}>
+              <h3>Return to lead pipeline</h3>
+              <p className="kpi-sub">
+                For import fixes or inactive customers starting a new sales cycle. The customer row is kept
+                {lead.reopen_linked_customer?.client_id ? ` (${lead.reopen_linked_customer.client_id}` : ''}
+                {lead.reopen_linked_customer?.status ? ` · ${lead.reopen_linked_customer.status})` : lead.reopen_linked_customer?.client_id ? ')' : ''}
+                — unlink from this lead unless you remove an import-only phantom.
+              </p>
+              <div className="form-row">
+                <label>Reason (required)</label>
+                <textarea rows={2} value={reopenReason} onChange={(e) => setReopenReason(e.target.value)} />
+              </div>
+              <div className="form-row">
+                <label>Pipeline stage after reopen</label>
+                <select value={reopenStage} onChange={(e) => setReopenStage(e.target.value)}>
+                  {reopenStages.map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+                <p className="kpi-sub">Choose <strong>Lost</strong> if there is no deal (before contract).</p>
+              </div>
+              {lead.reopen_linked_customer?.is_phantom && (
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+                  <input type="checkbox" checked={reopenSoftDelete} onChange={(e) => setReopenSoftDelete(e.target.checked)} />
+                  Soft-delete import-only customer (no products or agreements)
+                </label>
+              )}
+              <button type="button" className="secondary" onClick={reopenToPipeline} disabled={busy || reopenReason.trim().length < 3}>
+                Reopen as lead
+              </button>
+            </div>
+          )}
+          {lead.status === 'converted' && !showReopenSteward ? (
             <p className="success-text">Already converted.</p>
-          ) : !canConvert ? (
+          ) : lead.status === 'converted' ? null : !canConvert ? (
             <p className="kpi-sub">{convertBlockedHint}</p>
           ) : (
             <>
