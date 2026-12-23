@@ -43,7 +43,13 @@ export default function Login() {
       const me = await login(email, password);
       navigate(resolvePostLoginPath(me, rawReturn, returnUrl), { replace: true });
     } catch (err) {
-      setError(err.response?.data?.message || 'Login failed. Check your credentials.');
+      const status = err.response?.status;
+      const apiMessage = err.response?.data?.message;
+      setError(
+        status === 429
+          ? (apiMessage || 'Too many login attempts. Wait a minute and try again.')
+          : (apiMessage || 'Login failed. Check your credentials.'),
+      );
     } finally {
       setBusy(false);
     }

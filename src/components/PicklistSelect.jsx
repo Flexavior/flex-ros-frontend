@@ -29,7 +29,12 @@ export default function PicklistSelect({
 
   return (
     <div className={rowClass}>
-      {label && <label htmlFor={selectId}>{label}{required ? ' *' : ''}</label>}
+      {label && (
+        <label htmlFor={selectId}>
+          {label}
+          {required ? <span className="field-required" aria-hidden="true"> *</span> : null}
+        </label>
+      )}
       <select
         className={layout === 'inline' ? 'form-control-inline' : undefined}
         id={selectId}

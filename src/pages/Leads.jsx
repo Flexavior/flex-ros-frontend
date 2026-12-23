@@ -11,6 +11,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { leadListEmptyMessage } from '../utils/crmListEmptyMessages.js';
 import { listMetaFromResponse } from '../utils/listPagination.js';
 import { help } from '../content/helpText.js';
+import { isFieldRequired, validateRequiredFields } from '../utils/leadForm.js';
 
 function formatLeadCustomValue(lead, field) {
   const raw = lead.custom_fields?.[field.field_key];
@@ -49,7 +50,7 @@ export default function Leads() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [leads, setLeads] = useState([]);
   const [showForm, setShowForm] = useState(false);
-  const [schema, setSchema] = useState({ picklists: {}, custom_fields: { lead: [] } });
+  const [schema, setSchema] = useState({ picklists: {}, required_fields: { create: [], capture: [] }, custom_fields: { lead: [] } });
   const [statusFilter, setStatusFilter] = useState(searchParams.get('stage') || '');
   const [sourceFilter, setSourceFilter] = useState('');
   const [form, setForm] = useState({
@@ -59,6 +60,7 @@ export default function Leads() {
     phone: '',
     lead_source: '',
     current_stage: '',
+    product_interest: '',
     organization_type: '',
     customer_segment: '',
     industry: '',
@@ -128,6 +130,8 @@ export default function Leads() {
           ...prev,
           lead_source: prev.lead_source || (nextSchema.picklists?.lead_source?.[0] || ''),
           current_stage: prev.current_stage || (nextSchema.picklists?.current_stage?.[0] || ''),
+          organization_type: prev.organization_type || (nextSchema.picklists?.organization_type?.[0] || ''),
+          product_interest: prev.product_interest || (nextSchema.picklists?.product_interest?.[0] || ''),
         }));
       })
       .catch(() => {});
@@ -148,6 +152,13 @@ export default function Leads() {
     if (saving) return;
     setError(null);
     setSaving(true);
+    const required = schema.required_fields?.create || ['name', 'lead_source', 'current_stage', 'organization_type', 'product_interest'];
+    const missingMsg = validateRequiredFields(form, required);
+    if (missingMsg) {
+      setError(missingMsg);
+      setSaving(false);
+      return;
+    }
     try {
       const res = await api.post('/leads', stripEmptyFields(form));
       const leadId = res.data?.id;
@@ -207,8 +218,10 @@ export default function Leads() {
             <HelpIcon text={help.leadGeneration} title="Create lead" label="Help: create lead" />
           </h3>
           <div className="grid cols-3">
-            <div className="form-row"><label>Name *</label>
-              <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></div>
+            <div className="form-row">
+              <label>Name<span className="field-required" aria-hidden="true"> *</span></label>
+              <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+            </div>
             <div className="form-row"><label>Company</label>
               <input value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} /></div>
             <div className="form-row"><label>Email</label>
@@ -220,6 +233,7 @@ export default function Leads() {
               value={form.lead_source}
               options={schema.picklists?.lead_source}
               allowEmpty={false}
+              required={isFieldRequired(schema, 'create', 'lead_source')}
               onChange={(v) => setForm({ ...form, lead_source: v })}
             />
             <PicklistSelect
@@ -227,13 +241,24 @@ export default function Leads() {
               value={form.current_stage}
               options={schema.picklists?.current_stage}
               allowEmpty={false}
+              required={isFieldRequired(schema, 'create', 'current_stage')}
               onChange={(v) => setForm({ ...form, current_stage: v })}
             />
             <PicklistSelect
               label="Organization type"
               value={form.organization_type}
               options={schema.picklists?.organization_type}
+              allowEmpty={false}
+              required={isFieldRequired(schema, 'create', 'organization_type')}
               onChange={(v) => setForm({ ...form, organization_type: v })}
+            />
+            <PicklistSelect
+              label="Product interest"
+              value={form.product_interest}
+              options={schema.picklists?.product_interest}
+              allowEmpty={false}
+              required={isFieldRequired(schema, 'create', 'product_interest')}
+              onChange={(v) => setForm({ ...form, product_interest: v })}
             />
             <PicklistSelect
               label="Customer segment (optional)"

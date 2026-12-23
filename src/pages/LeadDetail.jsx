@@ -15,6 +15,7 @@ import LeadEmailModal from '../components/LeadEmailModal.jsx';
 import { useActionFeedback } from '../hooks/useActionFeedback.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { canReopenLeadSteward } from '../auth/crmAccess.js';
+import { isFieldRequired, normalizePicklistValue, validateRequiredFields } from '../utils/leadForm.js';
 
 function resolveLeadEmail(lead, contacts) {
   if (lead?.email?.trim()) return lead.email.trim();
@@ -95,42 +96,48 @@ export default function LeadDetail() {
     setLead(null);
   }, [id]);
 
+  const applyRowFromApi = (row) => {
+    if (!row) return false;
+    setLead(row);
+    setError(null);
+    setCapture({
+      lead_source: normalizePicklistValue(row.lead_source || row.source),
+      organization_type: normalizePicklistValue(row.organization_type || row.customer_type || row.customer_segment),
+      customer_segment: normalizePicklistValue(row.customer_segment),
+      industry: normalizePicklistValue(row.industry),
+      geo_location: normalizePicklistValue(row.geo_location),
+      product_interest: normalizePicklistValue(row.product_interest),
+    });
+    setQualify({
+      interest_level: row.interest_level || '',
+      buying_timeline: row.buying_timeline || '',
+      primary_contact_method: row.primary_contact_method || '',
+      contact_role: row.contact_role || '',
+    });
+    setContacts(row.contacts.map((c) => ({ ...c, is_primary: !!c.is_primary })));
+    return true;
+  };
+
   const load = () => {
-    api.get(`/leads/${id}`)
+    fetchAllProductsForPicker(api).then(setProducts).catch(() => setProducts([]));
+    return api.get(`/leads/${id}`)
       .then((res) => {
         const row = normalizeLeadPayload(res.data);
-        if (!row) {
+        if (!applyRowFromApi(row)) {
           setLead(null);
           setError('Lead data was invalid or empty.');
-          return;
+          throw new Error('Lead data was invalid or empty.');
         }
-        setLead(row);
-        setError(null);
-        setCapture({
-          lead_source: row.lead_source || row.source || '',
-          organization_type: row.organization_type || row.customer_type || row.customer_segment || '',
-          customer_segment: row.customer_segment || '',
-          industry: row.industry || '',
-          geo_location: row.geo_location || '',
-          product_interest: row.product_interest || '',
-        });
-        setQualify({
-          interest_level: row.interest_level || '',
-          buying_timeline: row.buying_timeline || '',
-          primary_contact_method: row.primary_contact_method || '',
-          contact_role: row.contact_role || '',
-        });
-        setContacts(row.contacts.map((c) => ({ ...c, is_primary: !!c.is_primary })));
       })
       .catch((err) => {
         const msg = err.response?.data?.message
           || (err.response?.status === 403 ? 'You do not have access to this lead (check owner_id after SQL import).'
           : err.response?.status === 404 ? 'Lead not found.'
           : 'Failed to load lead.');
-        setLead(null);
+        setLead((prev) => (prev ? prev : null));
         setError(msg);
+        throw err;
       });
-    fetchAllProductsForPicker(api).then(setProducts).catch(() => setProducts([]));
   };
 
   useEffect(() => {
@@ -176,6 +183,12 @@ export default function LeadDetail() {
 
   const saveCapture = (e) => {
     e.preventDefault();
+    const required = schema.required_fields?.capture || ['lead_source', 'organization_type', 'product_interest'];
+    const missingMsg = validateRequiredFields(capture, required);
+    if (missingMsg) {
+      setError(missingMsg);
+      return Promise.resolve();
+    }
     return runAction(
       () => api.put(`/leads/${id}`, capture).then(() => load()),
       { successMessage: 'Capture fields saved.', errorMessage: 'Could not save capture fields.' },
@@ -290,17 +303,28 @@ export default function LeadDetail() {
   const saveContacts = (e) => {
     e.preventDefault();
     return runAction(
-      () => api.put(`/leads/${id}`, {
-        contacts: contacts.map((c) => ({
-          id: c.id,
-          name: c.name || null,
-          role: c.role || null,
-          email: c.email || null,
-          phone: c.phone || null,
-          viber_id: c.viber_id || null,
-          is_primary: !!c.is_primary,
-        })),
-      }).then(() => load()),
+      async () => {
+        const res = await api.put(`/leads/${id}`, {
+          contacts: contacts.map((c) => ({
+            id: c.id,
+            name: c.name || null,
+            role: c.role || null,
+            email: c.email || null,
+            phone: c.phone || null,
+            viber_id: c.viber_id || null,
+            is_primary: !!c.is_primary,
+          })),
+        });
+        const row = normalizeLeadPayload(res.data);
+        if (row) {
+          applyRowFromApi(row);
+        }
+        try {
+          await load();
+        } catch {
+          // Save succeeded; full detail refresh failed (e.g. reopen metadata on older API).
+        }
+      },
       { successMessage: 'Contacts saved.', errorMessage: 'Could not save contacts.' },
     );
   };
@@ -395,6 +419,8 @@ export default function LeadDetail() {
               label="Lead source (how they heard about us)"
               value={capture.lead_source}
               options={schema.picklists?.lead_source}
+              allowEmpty={false}
+              required={isFieldRequired(schema, 'capture', 'lead_source')}
               onChange={(v) => setCapture({ ...capture, lead_source: v })}
             />
             <LegacyFieldHint warnings={legacyWarnings} field="lead_source" />
@@ -403,6 +429,8 @@ export default function LeadDetail() {
               label="Organization type"
               value={capture.organization_type}
               options={schema.picklists?.organization_type}
+              allowEmpty={false}
+              required={isFieldRequired(schema, 'capture', 'organization_type')}
               onChange={(v) => setCapture({ ...capture, organization_type: v })}
             />
             <LegacyFieldHint warnings={legacyWarnings} field="organization_type" />
@@ -433,6 +461,8 @@ export default function LeadDetail() {
               label="Product interest"
               value={capture.product_interest}
               options={schema.picklists?.product_interest}
+              allowEmpty={false}
+              required={isFieldRequired(schema, 'capture', 'product_interest')}
               onChange={(v) => setCapture({ ...capture, product_interest: v })}
             />
             <button type="submit" className="small" disabled={busy}>Save capture</button>
