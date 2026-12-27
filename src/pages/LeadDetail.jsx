@@ -27,8 +27,8 @@ const SECTION_IDS = [
   'lead-section-capture',
   'lead-section-qualify',
   'lead-section-appoint',
-  'lead-section-convert',
   'lead-section-contract',
+  'lead-section-convert',
   'lead-section-email',
 ];
 
@@ -66,6 +66,7 @@ export default function LeadDetail() {
   const [convertAgreedPrices, setConvertAgreedPrices] = useState({});
   const [convertAgreedUnits, setConvertAgreedUnits] = useState({});
   const [convertClientId, setConvertClientId] = useState('');
+  const [linkClientId, setLinkClientId] = useState('');
   const [reopenReason, setReopenReason] = useState('');
   const [reopenStage, setReopenStage] = useState('Contacted');
   const [reopenSoftDelete, setReopenSoftDelete] = useState(false);
@@ -155,7 +156,9 @@ export default function LeadDetail() {
       .catch(() => {});
   }, []);
 
-  useEffect(load, [id]);
+  useEffect(() => {
+    load();
+  }, [id]);
 
   const jumpToSection = useCallback((sectionId) => {
     if (!SECTION_IDS.includes(sectionId)) return;
@@ -273,6 +276,20 @@ export default function LeadDetail() {
   }, {
     successMessage: 'Converted to customer successfully.',
     errorMessage: 'Conversion failed.',
+  });
+
+  const linkExistingCustomer = () => runAction(async () => {
+    const clientId = linkClientId.trim();
+    if (!clientId) {
+      throw new Error('Enter the existing Client ID.');
+    }
+    const res = await api.post(`/leads/${id}/link-customer`, { client_id: clientId });
+    setLinkClientId('');
+    load();
+    return res;
+  }, {
+    successMessage: 'Lead linked to existing customer. Upload contracts if needed, then Convert.',
+    errorMessage: 'Could not link customer.',
   });
 
   const updateContact = (index, key, value) => {
@@ -405,7 +422,6 @@ export default function LeadDetail() {
             >
               <option value="" disabled>Select stage…</option>
               {(schema.picklists?.current_stage || [])
-                .filter((s) => s !== 'Won' || lead.status === 'converted')
                 .map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           </div>
@@ -656,9 +672,39 @@ export default function LeadDetail() {
         </AccordionSection>
 
         <AccordionSection
+          id="lead-section-contract"
+          title="CHEERS: Contract sign-off"
+          subtitle="Link existing customer, documents, agreements"
+          open={sectionOpen('lead-section-contract')}
+          onOpenChange={setSectionOpen('lead-section-contract')}
+        >
+          {lead.status !== 'converted' && canConvert && !(lead.customer?.id || lead.customer_id) && (
+            <div className="form-row" style={{ marginBottom: 16 }}>
+              <label>Link existing Client ID</label>
+              <div className="form-row form-row-inline">
+                <input
+                  className="form-control-inline"
+                  placeholder="Existing client ID from import or prior cycle"
+                  value={linkClientId}
+                  onChange={(e) => setLinkClientId(e.target.value)}
+                />
+                <button type="button" onClick={linkExistingCustomer} disabled={busy || !linkClientId.trim()}>
+                  Link existing customer
+                </button>
+              </div>
+              <p className="kpi-sub">Keeps this lead ID. After link, upload contracts here, then Convert.</p>
+            </div>
+          )}
+          <LeadContractPanel
+            lead={lead}
+            customerId={lead.customer?.id || lead.customer_id || lead.reopen_linked_customer?.id}
+          />
+        </AccordionSection>
+
+        <AccordionSection
           id="lead-section-convert"
           title="DEAL: Convert to customer"
-          subtitle="Attach products and generate client ID"
+          subtitle="Close the lead onto the linked or new customer"
           open={sectionOpen('lead-section-convert')}
           onOpenChange={setSectionOpen('lead-section-convert')}
         >
@@ -699,15 +745,21 @@ export default function LeadDetail() {
             <p className="kpi-sub">{convertBlockedHint}</p>
           ) : (
             <>
+              {(lead.customer?.client_id || lead.reopen_linked_customer?.client_id) ? (
+                <p className="success-text">
+                  Linked customer {lead.customer?.client_id || lead.reopen_linked_customer?.client_id}. Convert closes this lead onto that customer.
+                </p>
+              ) : (
               <div className="form-row">
                 <label>Client ID (optional)</label>
                 <input
-                  placeholder="261009_C101 (auto if blank)"
+                  placeholder="Existing ID, or 261009_C101 (auto if blank)"
                   value={convertClientId}
                   onChange={(e) => setConvertClientId(e.target.value)}
                 />
-                <p className="kpi-sub">Format YYMMDD_C{'{n}'} (e.g. 261009_C101). Leave blank to auto-generate.</p>
+                <p className="kpi-sub">Enter an existing Client ID to reuse that customer. Leave blank to auto-generate a new ID.</p>
               </div>
+              )}
               <div className="form-row">
                 <label>Products / Services</label>
                 <select
@@ -777,19 +829,11 @@ export default function LeadDetail() {
                   })}
                 </div>
               )}
-              <button type="button" onClick={convert} disabled={busy}>Convert &amp; generate client ID</button>
+              <button type="button" onClick={convert} disabled={busy}>
+                {(lead.customer?.id || lead.customer_id) ? 'Convert to customer' : 'Convert & generate client ID'}
+              </button>
             </>
           )}
-        </AccordionSection>
-
-        <AccordionSection
-          id="lead-section-contract"
-          title="CHEERS: Contract sign-off"
-          subtitle="Documents, agreements, renewals"
-          open={sectionOpen('lead-section-contract')}
-          onOpenChange={setSectionOpen('lead-section-contract')}
-        >
-          <LeadContractPanel lead={lead} customerId={lead.customer?.id} />
         </AccordionSection>
 
         <AccordionSection

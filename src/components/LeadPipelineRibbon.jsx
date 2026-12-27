@@ -7,20 +7,20 @@ export const PIPELINE_SECTIONS = [
   { key: 'capture', chip: 'Capture', sectionId: 'lead-section-capture' },
   { key: 'qualify', chip: 'Qualify', sectionId: 'lead-section-qualify' },
   { key: 'appoint', chip: 'Appoint', sectionId: 'lead-section-appoint' },
-  { key: 'convert', chip: 'Convert', sectionId: 'lead-section-convert' },
   { key: 'contract', chip: 'Contract', sectionId: 'lead-section-contract' },
+  { key: 'convert', chip: 'Convert', sectionId: 'lead-section-convert' },
 ];
 
 const STAGE_MATCH = [
   { key: 'capture', match: ['New', 'Not Qualified'] },
   { key: 'qualify', match: ['Contacted', 'Qualified'] },
   { key: 'appoint', match: ['Demo / Meeting', 'Proposal', 'Proposal Sent', 'Negotiation'] },
-  { key: 'convert', match: ['Won'] },
-  { key: 'contract', match: [] },
+  { key: 'contract', match: ['Won'] },
+  { key: 'convert', match: [] },
 ];
 
 function activeChipKey(currentStage, converted) {
-  if (converted) return 'contract';
+  if (converted) return 'convert';
   const stage = currentStage || 'New';
   const found = STAGE_MATCH.find((s) => s.match.includes(stage));
   if (found) return found.key;

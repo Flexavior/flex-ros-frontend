@@ -4,7 +4,7 @@ import api from '../api/client.js';
 import CustomerAgreementForm, { AgreementDocumentActions } from './CustomerAgreementForm.jsx';
 
 /**
- * Contract sign-off: document library + customer agreements when converted.
+ * Contract sign-off: document library + customer agreements when a customer is linked.
  */
 export default function LeadContractPanel({ lead, customerId }) {
   const [templates, setTemplates] = useState([]);
@@ -53,20 +53,22 @@ export default function LeadContractPanel({ lead, customerId }) {
     }
   };
 
-  const converted = lead?.status === 'converted' && customerId;
+  const customerLinked = !!customerId;
+  const converted = lead?.status === 'converted' && customerLinked;
 
   return (
     <div>
-      {!converted && (
+      {!customerLinked && (
         <p className="kpi-sub">
-          One lead record moves from Qualified → Convert (same lead ID). After conversion, upload signed NDA/MoU/contracts here.
+          After Won, link the existing Client ID (or Convert to create a new customer). Then upload signed NDA/MoU/contracts here.
           Templates are available to download below.
         </p>
       )}
-      {converted && (
+      {customerLinked && (
         <p className="success-text">
           Customer linked —{' '}
           <Link to={`/customers/${customerId}`}>Open customer for full sign-off &amp; renewals</Link>
+          {!converted ? ' · Convert when the deal is ready to close.' : ''}
         </p>
       )}
 
@@ -85,7 +87,7 @@ export default function LeadContractPanel({ lead, customerId }) {
         </tbody>
       </table>
 
-      {converted && customerProducts.length > 0 && (
+      {customerLinked && customerProducts.length > 0 && (
         <>
           <h4 style={{ marginTop: 16 }}>Contract products</h4>
           <table>
@@ -107,7 +109,7 @@ export default function LeadContractPanel({ lead, customerId }) {
         </>
       )}
 
-      {converted && (
+      {customerLinked && (
         <>
           <h4 style={{ marginTop: 16 }}>Executed agreements on customer</h4>
           <table>
